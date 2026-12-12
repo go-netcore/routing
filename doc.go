@@ -19,11 +19,11 @@
 //
 // # Requirements
 //
-// Go 1.21 or later, github.com/go-netcore/abs v1.0.2 or a compatible version,
-// github.com/go-netcore/core v1.0.2 or a compatible version,
-// github.com/go-netcore/ginject v1.0.1 or a compatible version,
-// github.com/go-netcore/http v1.0.1 or a compatible version, and
-// github.com/go-netcore/logging v1.0.1 or a compatible version are required.
+// Go 1.21 or later, github.com/go-netcore/abs v1.0.4 or a compatible version,
+// github.com/go-netcore/core v1.0.4 or a compatible version,
+// github.com/go-netcore/ginject v1.0.3 or a compatible version,
+// github.com/go-netcore/http v1.0.2 or a compatible version, and
+// github.com/go-netcore/logging v1.0.2 or a compatible version are required.
 //
 // # Usage
 //
@@ -39,10 +39,52 @@
 //		endpoints.MapGet("/health", func(ctx abshttp.IHttpContext) threading.Task {
 //			return ctx.Response().WriteAsync("ok", "text/plain; charset=utf-8", "utf-8", nil)
 //		})
-//	}, app)
+//	}, false, app)
 //
 // UseDefaultRouting installs EndpointRoutingMiddleware in the pipeline.
 // UseDefaultEndpoints configures endpoints and installs EndpointMiddleware.
+// The enablelog argument controls successful endpoint INFORMATION logs; error
+// and cancellation logs are always emitted.
+//
+// v1.0.2 intentionally changes the source signature of UseDefaultEndpoints,
+// UseEndpoints, and EndpointMiddleware.Ctor_ to add logging control. Callers
+// upgrading from v1.0.1 must add the new boolean argument; no compatibility
+// wrapper for the old signatures is provided.
+//
+// # Middleware order
+//
+// UseDefaultRouting and UseRouting must be installed before UseAuthorization
+// and before CORS, endpoint filtering, or any other middleware that reads the
+// selected endpoint. Once routing has selected an endpoint, authorization reads
+// it from the request context; if routing runs later, the current authorization
+// middleware sees no endpoint and allows the request through.
+//
+// UseDefaultEndpoints and UseEndpoints must be the final middleware in the
+// pipeline. When an endpoint matches, EndpointMiddleware executes the endpoint
+// handler and does not call next, so middleware registered after it is skipped
+// for that request.
+//
+// With security middleware, the recommended order is:
+//
+//	UseAuthentication
+//	UseRouting / UseDefaultRouting
+//	UseAuthorization
+//	UseEndpoints / UseDefaultEndpoints
+//
+// The current AuthenticationMiddleware does not read the selected endpoint, so
+// UseAuthentication and UseRouting may be swapped without breaking the built-in
+// pipeline. The hard constraints are that UseRouting precedes UseAuthorization
+// and UseEndpoints is last.
+//
+// # Logging overhead
+//
+// enablelog is on the request hot path. When true, every successful request
+// performs a logger level check, formats the message, and writes a log entry;
+// with synchronous or disk-backed logging this can reduce throughput and
+// increase tail latency. Production and high-throughput workloads should pass
+// false. Failure, cancellation, and panic logs remain enabled regardless of
+// this setting.
+//
 // Routing only selects an endpoint; EndpointMiddleware is the terminal component
 // that invokes the handler and clears endpoint state after success, failure, or
 // cancellation.

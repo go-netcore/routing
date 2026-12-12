@@ -47,7 +47,7 @@ func ExampleUseDefaultEndpoints() {
 			// do something...
 			return context.Response().WriteAsync("your_content", "text/plain", "utf-8", nil)
 		})
-	}, app)
+	}, true, app)
 }
 
 func ExampleUseEndpoints() {
@@ -86,5 +86,5 @@ func ExampleUseEndpoints() {
 			// do something...
 			return context.Response().WriteAsync("your_content", "text/plain", "utf-8", nil)
 		})
-	}, app)
+	}, true, app)
 }

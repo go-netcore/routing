@@ -23,10 +23,13 @@ func UseDefaultRouting(app http.IApplicationBuilder) http.IApplicationBuilder {
 	return UseRouting[*EndpointRouteBuilder](app)
 }
 
-// UseDefaultEndpoints configure endpoints for HTTP.
+// UseDefaultEndpoints configure endpoints for HTTP. When enablelog is true,
+// successful endpoint execution emits an INFORMATION log. Failure and
+// cancellation logs are always emitted. enablelog adds per-request logging
+// overhead, so production and high-throughput workloads should pass false.
 //
 // Must be paired with UseDefaultRouting for use.
-func UseDefaultEndpoints(configure func(endpoints IEndpointRouteBuilder), app http.IApplicationBuilder) {
+func UseDefaultEndpoints(configure func(endpoints IEndpointRouteBuilder), enablelog bool, app http.IApplicationBuilder) {
 	if configure == nil {
 		panic("UseDefaultEndpoints: configure function cannot be nil")
 	}
@@ -35,7 +38,7 @@ func UseDefaultEndpoints(configure func(endpoints IEndpointRouteBuilder), app ht
 		panic("UseDefaultEndpoints: endpoint route builder is not registered; call UseDefaultRouting first")
 	}
 	configure(builder)
-	app.UseMiddleware(&EndpointMiddleware{})
+	app.UseMiddleware(&EndpointMiddleware{}, enablelog)
 }
 
 // UseRouting register routing service to DI container, generic parameter
@@ -58,10 +61,13 @@ func UseRouting[TBuilder IEndpointRouteBuilder](app http.IApplicationBuilder) ht
 }
 
 // UseEndpoints configure endpoints for HTTP, generic parameter
-// 'TBuilder' must be implements of the IEndpointRouteBuilder.
+// 'TBuilder' must be implements of the IEndpointRouteBuilder. When enablelog is
+// true, successful endpoint execution emits an INFORMATION log. Failure and
+// cancellation logs are always emitted. enablelog adds per-request logging
+// overhead, so production and high-throughput workloads should pass false.
 //
 // Must be paired with UseRouting[TBuilder] for use.
-func UseEndpoints[TBuilder IEndpointRouteBuilder](configure func(endpoints TBuilder), app http.IApplicationBuilder) {
+func UseEndpoints[TBuilder IEndpointRouteBuilder](configure func(endpoints TBuilder), enablelog bool, app http.IApplicationBuilder) {
 	if configure == nil {
 		panic("UseEndpoints: configure function cannot be nil")
 	}
@@ -74,7 +80,7 @@ func UseEndpoints[TBuilder IEndpointRouteBuilder](configure func(endpoints TBuil
 		panic("UseRouting and UseEndpoints have inconsistent generic parameters")
 	}
 	configure(typed)
-	app.UseMiddleware(&EndpointMiddleware{})
+	app.UseMiddleware(&EndpointMiddleware{}, enablelog)
 }
 
 // AddRouting register the necessary components of the routing

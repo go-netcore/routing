@@ -12,20 +12,27 @@ import (
 )
 
 type EndpointFeature struct {
+	_once     sync.Once
 	_mu       sync.RWMutex
 	_endpoint routing.IEndpoint
+	_property core.Property[routing.IEndpoint]
 }
 
-func (t *EndpointFeature) Ctor() {}
+func (t *EndpointFeature) Ctor() {
+	t.Endpoint()
+}
 
 func (t *EndpointFeature) Endpoint() core.Property[routing.IEndpoint] {
-	return core.PropertyFactory(func() routing.IEndpoint {
-		t._mu.RLock()
-		defer t._mu.RUnlock()
-		return t._endpoint
-	}, func(s routing.IEndpoint) {
-		t._mu.Lock()
-		defer t._mu.Unlock()
-		t._endpoint = s
+	t._once.Do(func() {
+		t._property = core.PropertyFactory(func() routing.IEndpoint {
+			t._mu.RLock()
+			defer t._mu.RUnlock()
+			return t._endpoint
+		}, func(s routing.IEndpoint) {
+			t._mu.Lock()
+			defer t._mu.Unlock()
+			t._endpoint = s
+		})
 	})
+	return t._property
 }

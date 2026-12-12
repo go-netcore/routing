@@ -15,12 +15,14 @@ import (
 
 type EndpointMiddleware struct {
 	_logger logging.ILogger[EndpointMiddleware]
+	_enable bool
 }
 
 func (t *EndpointMiddleware) Ctor() {}
 
-func (t *EndpointMiddleware) Ctor_(logger logging.ILogger[EndpointMiddleware]) {
+func (t *EndpointMiddleware) Ctor_(logger logging.ILogger[EndpointMiddleware], enable bool) {
 	t._logger = logger
+	t._enable = enable
 }
 
 func (t *EndpointMiddleware) InvokeAsync(ctx http.IHttpContext, next http.RequestHandler) threading.Task {
@@ -77,7 +79,7 @@ func (t *EndpointMiddleware) logResult(endpoint routing.IEndpoint, task threadin
 		}
 		return
 	}
-	if t._logger.IsEnabled(logging.INFORMATION) {
+	if t._enable && t._logger.IsEnabled(logging.INFORMATION) {
 		t._logger.Log(logging.INFORMATION, "endpoint executed - %s", endpoint.DisplayName())
 	}
 }

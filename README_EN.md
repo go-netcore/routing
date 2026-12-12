@@ -18,12 +18,26 @@ The module implements the contracts in `github.com/go-netcore/abs/routing`, but 
 ## Requirements
 
 - Go 1.21 or later.
-- `github.com/go-netcore/abs v1.0.2` or a compatible version.
-- `github.com/go-netcore/core v1.0.2` or a compatible version.
-- `github.com/go-netcore/ginject v1.0.1` or a compatible version.
-- `github.com/go-netcore/http v1.0.1` or a compatible version.
-- `github.com/go-netcore/logging v1.0.1` or a compatible version.
+- `github.com/go-netcore/abs v1.0.4` or a compatible version.
+- `github.com/go-netcore/core v1.0.4` or a compatible version.
+- `github.com/go-netcore/ginject v1.0.3` or a compatible version.
+- `github.com/go-netcore/http v1.0.2` or a compatible version.
+- `github.com/go-netcore/logging v1.0.2` or a compatible version.
 - A host that creates an application builder with a service provider containing the routing services.
+
+## v1.0.2 Upgrade Note
+
+As a special release decision by the project owner, `v1.0.2` contains source-incompatible changes: `UseDefaultEndpoints` and `UseEndpoints` gain an `enablelog` argument, and `EndpointMiddleware.Ctor_` gains an `enable` argument. Callers upgrading from `v1.0.1` must update endpoint registration:
+
+```go
+// v1.0.1
+routing.UseDefaultEndpoints(configure, app)
+
+// v1.0.2
+routing.UseDefaultEndpoints(configure, false, app)
+```
+
+This release does not provide a compatibility wrapper for the old signatures. Production hosts normally pass `false` for `enablelog`.
 
 ## Installation
 
@@ -60,13 +74,43 @@ func main() {
 		endpoints.MapGet("/health", func(ctx abshttp.IHttpContext) threading.Task {
 			return ctx.Response().WriteAsync("ok", "text/plain; charset=utf-8", "utf-8", nil)
 		})
-	}, app)
+	}, false, app)
 
 	fmt.Printf("routing pipeline ready: %T\n", app.Build())
 }
 ```
 
-In a complete host, call `AddRouting` during service configuration. `UseDefaultRouting` must run before security, authorization, CORS, or other middleware that reads the selected endpoint. `UseDefaultEndpoints` installs the terminal endpoint execution middleware.
+> **Important: pipeline order and logging overhead**
+>
+> In a complete host, call `AddRouting` during service configuration. `UseDefaultRouting` must run before authorization and any middleware that reads the selected endpoint. `UseDefaultEndpoints` must be installed as the final middleware in the pipeline. `enablelog` controls only successful endpoint INFORMATION logs; failure and cancellation logs are always emitted. Production hosts normally pass `false`.
+
+## Middleware Order
+
+When security middleware is used, install the middleware in this recommended order:
+
+```text
+UseAuthentication
+    ↓
+UseRouting / UseDefaultRouting
+    ↓
+UseAuthorization
+    ↓
+UseEndpoints / UseDefaultEndpoints
+```
+
+- `UseRouting` and `UseDefaultRouting` must run before `UseAuthorization`. The authorization middleware reads `GetEndPoint()` from the request context; if routing has not selected an endpoint, the current implementation treats the request as having no authorization metadata and allows it through, bypassing authorization for protected endpoints.
+- `UseRouting` and `UseDefaultRouting` must run before CORS, endpoint filtering, or any other middleware that reads the selected endpoint.
+- `UseEndpoints` and `UseDefaultEndpoints` must be last. After an endpoint matches, `EndpointMiddleware` executes the endpoint handler and returns without calling `next`, so no middleware registered after it can process that request.
+- The current `AuthenticationMiddleware` does not read the selected endpoint, so the relative order of `UseAuthentication` and `UseRouting` is not enforced by the code. The order above is the project recommendation and matches the maintained example. The hard constraints are that `UseRouting` precedes `UseAuthorization` and `UseEndpoints` is last.
+
+## `enablelog` and Performance
+
+`enablelog` controls only the INFORMATION log emitted after a successful endpoint execution. It does not control route matching, endpoint execution, or failure logging. It is on the request hot path, so production and high-throughput workloads should pass `false`.
+
+- `false`: successful requests skip the `ILogger.IsEnabled(INFORMATION)` check and do not format or write a success log; failed and canceled requests still emit ERROR logs. This is the recommended production setting.
+- `true`: every successful request incurs a log-level check, message formatting, and log output. With synchronous output, disk-backed logging, or high concurrency, this can reduce throughput, increase tail latency, and generate a large volume of request-level logs.
+- Disabling success logs does not hide failures: endpoint errors, task cancellation, and handler panics are still reported as ERROR logs.
+- Enable `true` only for temporary request-level diagnostics or low-traffic observation, then restore `false` after troubleshooting.
 
 ## Capabilities
 
@@ -107,7 +151,7 @@ Configure routing and register endpoints before serving traffic. The data source
 - `RoutePattern` is a public placeholder type. It is not used by exact-path matching and is not a complete ASP.NET-style route pattern implementation.
 - Routing middleware only publishes an endpoint; `EndpointMiddleware` is the sole endpoint execution component.
 - A custom data source owns its `Endpoints()` snapshot contract; the framework cannot repair an implementation that returns a live internal map.
-- There are no performance benchmarks outside the unit tests; high-cardinality route tables need separate lookup and snapshot-cost evaluation.
+- Current benchmarks cover `EndpointFeature` property get, set, and parallel reads; high-cardinality route tables still need separate lookup and snapshot-cost evaluation.
 
 ## Documentation
 

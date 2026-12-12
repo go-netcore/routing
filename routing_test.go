@@ -515,7 +515,7 @@ func TestRoutingExtensionsConfigureEndpointsAndPipeline(t *testing.T) {
 
 	UseDefaultEndpoints(func(endpoints IEndpointRouteBuilder) {
 		endpoints.MapGet("/health", completedHandler())
-	}, app)
+	}, true, app)
 	source := ginject.GetRequiredService[absrouting.IEndpointDataSource](provider)
 	if source.Endpoints()[methods.GET]["/health"] == nil {
 		t.Fatal("UseDefaultEndpoints did not configure the route")
@@ -525,10 +525,10 @@ func TestRoutingExtensionsConfigureEndpointsAndPipeline(t *testing.T) {
 func TestRoutingExtensionsRequireMatchingConfiguration(t *testing.T) {
 	app, _ := newRoutingTestApp(t)
 	assertPanicContains(t, "UseDefaultRouting", func() {
-		UseDefaultEndpoints(func(IEndpointRouteBuilder) {}, app)
+		UseDefaultEndpoints(func(IEndpointRouteBuilder) {}, true, app)
 	})
 	assertPanicContains(t, "configure function", func() {
-		UseDefaultEndpoints(nil, app)
+		UseDefaultEndpoints(nil, true, app)
 	})
 	assertPanicContains(t, "application builder", func() {
 		UseDefaultRouting(nil)
@@ -537,7 +537,7 @@ func TestRoutingExtensionsRequireMatchingConfiguration(t *testing.T) {
 	app, _ = newRoutingTestApp(t)
 	UseDefaultRouting(app)
 	assertPanicContains(t, "inconsistent generic parameters", func() {
-		UseEndpoints[*incompatibleEndpointBuilder](func(*incompatibleEndpointBuilder) {}, app)
+		UseEndpoints[*incompatibleEndpointBuilder](func(*incompatibleEndpointBuilder) {}, true, app)
 	})
 }
 
@@ -547,7 +547,7 @@ func TestRoutingPipelineExecutesEndpointEndToEnd(t *testing.T) {
 	UseDefaultRouting(app)
 	UseDefaultEndpoints(func(endpoints IEndpointRouteBuilder) {
 		endpoints.MapGet("/health", countedHandler(&calls))
-	}, app)
+	}, true, app)
 
 	context := newTestRoutingContext(methods.GET, "/health")
 	app.Build()(context).Wait()
@@ -570,7 +570,7 @@ func TestRoutingPipelinePreservesFailure(t *testing.T) {
 				return expected
 			}, nil)
 		})
-	}, app)
+	}, true, app)
 
 	context := newTestRoutingContext(methods.GET, "/failure")
 	task := app.Build()(context)

@@ -18,12 +18,26 @@
 ## 使用要求
 
 - Go 1.21 或更高版本。
-- `github.com/go-netcore/abs v1.0.2` 或兼容版本。
-- `github.com/go-netcore/core v1.0.2` 或兼容版本。
-- `github.com/go-netcore/ginject v1.0.1` 或兼容版本。
-- `github.com/go-netcore/http v1.0.1` 或兼容版本。
-- `github.com/go-netcore/logging v1.0.1` 或兼容版本。
+- `github.com/go-netcore/abs v1.0.4` 或兼容版本。
+- `github.com/go-netcore/core v1.0.4` 或兼容版本。
+- `github.com/go-netcore/ginject v1.0.3` 或兼容版本。
+- `github.com/go-netcore/http v1.0.2` 或兼容版本。
+- `github.com/go-netcore/logging v1.0.2` 或兼容版本。
 - 宿主必须创建应用构建器并传入包含路由服务的服务提供器。
+
+## v1.0.2 升级说明
+
+`v1.0.2` 按项目所有者的特殊发布决定引入了源码不兼容变更：`UseDefaultEndpoints` 和 `UseEndpoints` 增加 `enablelog` 参数，`EndpointMiddleware.Ctor_` 增加 `enable` 参数。从 `v1.0.1` 升级时，必须同步修改端点注册调用：
+
+```go
+// v1.0.1
+routing.UseDefaultEndpoints(configure, app)
+
+// v1.0.2
+routing.UseDefaultEndpoints(configure, false, app)
+```
+
+该版本不提供旧签名兼容层；生产环境通常将 `enablelog` 设为 `false`。
 
 ## 安装
 
@@ -60,13 +74,43 @@ func main() {
 		endpoints.MapGet("/health", func(ctx abshttp.IHttpContext) threading.Task {
 			return ctx.Response().WriteAsync("ok", "text/plain; charset=utf-8", "utf-8", nil)
 		})
-	}, app)
+	}, false, app)
 
 	fmt.Printf("routing pipeline ready: %T\n", app.Build())
 }
 ```
 
-在完整宿主中，`AddRouting` 在服务配置阶段调用；`UseDefaultRouting` 必须早于安全、授权、CORS 等需要读取端点的中间件；`UseDefaultEndpoints` 最后安装端点执行中间件。
+> **重要提示：管道顺序与日志开销**
+>
+> 在完整宿主中，`AddRouting` 在服务配置阶段调用；`UseDefaultRouting` 必须早于授权和任何需要读取已选端点的中间件；`UseDefaultEndpoints` 必须作为管道的最后一个中间件安装。`enablelog` 只控制成功请求的 INFO 日志，失败和取消日志始终输出；生产环境通常传 `false`。
+
+## 中间件顺序
+
+使用安全中间件时，推荐按以下顺序安装：
+
+```text
+UseAuthentication
+    ↓
+UseRouting / UseDefaultRouting
+    ↓
+UseAuthorization
+    ↓
+UseEndpoints / UseDefaultEndpoints
+```
+
+- `UseRouting`、`UseDefaultRouting` 必须在 `UseAuthorization` 之前。授权中间件从请求上下文读取 `GetEndPoint()`；如果端点尚未选出，当前实现会把请求视为没有授权元数据并直接放行，导致受保护端点绕过授权。
+- `UseRouting`、`UseDefaultRouting` 必须早于 CORS、端点筛选等所有需要读取已选端点的中间件。
+- `UseEndpoints`、`UseDefaultEndpoints` 必须位于管道最后。匹配到端点后，`EndpointMiddleware` 直接执行端点处理器并返回，不调用 `next`；任何注册在其后的中间件都不会再处理该请求。
+- 当前 `AuthenticationMiddleware` 不读取已选端点，因此 `UseAuthentication` 与 `UseRouting` 的先后不是代码强制约束；上述顺序是本项目推荐并已在示例中采用的顺序。硬性约束是 `UseRouting` 必须早于 `UseAuthorization`，且 `UseEndpoints` 必须最后。
+
+## `enablelog` 与性能
+
+`enablelog` 只控制端点在成功执行后是否输出 INFO 日志，不控制路由匹配、端点执行或失败日志。它对请求热路径有直接影响，生产环境和高吞吐场景应传 `false`。
+
+- `false`：成功请求不会执行 `ILogger.IsEnabled(INFORMATION)` 检查，也不会格式化或写入成功日志；失败和取消请求仍会输出 ERROR。这是生产环境的建议值。
+- `true`：每个成功请求都会增加日志级别判断、消息格式化和日志写入开销。同步日志、磁盘日志或高并发场景下，这会降低吞吐、增加尾延迟，并产生大量请求级日志。
+- 关闭成功日志不会掩盖失败：端点错误、任务取消和处理器异常仍会通过 ERROR 日志报告。
+- 只有需要临时排查请求执行情况或低流量观察时才建议启用 `true`，排障结束后应恢复为 `false`。
 
 ## 主要能力
 
@@ -107,7 +151,7 @@ func main() {
 - `RoutePattern` 是公开占位类型，不参与当前精确路径匹配，也不是完整的 ASP.NET 风格路由模式实现。
 - 路由中间件只发布端点，不执行端点；端点执行职责固定由 `EndpointMiddleware` 承担。
 - 自定义数据源的 `Endpoints()` 快照契约由实现者负责；框架无法修复返回内部可变 map 的实现。
-- 当前没有单元测试之外的性能基准；高基数路由表应另行评估查找和快照成本。
+- 当前性能基准覆盖 `EndpointFeature` 的属性获取、设置和并行读取；高基数路由表仍应另行评估查找和快照成本。
 
 ## 文档
 
