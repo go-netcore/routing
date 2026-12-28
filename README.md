@@ -18,10 +18,10 @@
 ## 使用要求
 
 - Go 1.21 或更高版本。
-- `github.com/go-netcore/abs v1.0.8` 或兼容版本。
+- `github.com/go-netcore/abs v1.0.9` 或兼容版本。
 - `github.com/go-netcore/core v1.0.8` 或兼容版本。
 - `github.com/go-netcore/ginject v1.0.8` 或兼容版本。
-- `github.com/go-netcore/http v1.0.6` 或兼容版本。
+- `github.com/go-netcore/http v1.0.7` 或兼容版本。
 - `github.com/go-netcore/logging v1.0.6` 或兼容版本。
 - 宿主必须创建应用构建器并传入包含路由服务的服务提供器。
 
